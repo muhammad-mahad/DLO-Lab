@@ -2,6 +2,32 @@ import genesis as gs
 import time
 import torch
 import numpy as np
+import os as _n1_os
+import json as _n1_json
+
+# N1 fork patch J1 (T4, 23 Nov 2026; PREREG_P2_J1_STOPOFF 0e59cf34 s.2), env-gated, default OFF.
+# DLOLAB_STOP_OFF=1: inside eval_traj the stretch test (and, in unknotting, the collision test) still RUN, but a firing no longer sets
+# alive = False or first_fail_step, so deltas are not zeroed and the substep reward keeps accruing. NaN still stops an env (unchanged).
+# DLOLAB_STOP_LOG=<path>: every firing of those tests is appended per eval_traj call as one JSON line {stop_off, events:[{kind, step, envs}]}.
+# Both unset: upstream behaviour (the gate returns its input unchanged; nothing is written).
+_N1_STOP_OFF = _n1_os.environ.get("DLOLAB_STOP_OFF", "0") == "1"
+_N1_STOP_LOG = _n1_os.environ.get("DLOLAB_STOP_LOG", "")
+_n1_stop_events = []
+
+
+def _n1_stop_gate(kind, newly, fired, step):
+    if _N1_STOP_LOG and fired.any():
+        _n1_stop_events.append({"kind": kind, "step": int(step), "envs": np.flatnonzero(fired).tolist()})
+    if _N1_STOP_OFF:
+        return np.zeros_like(newly)
+    return newly
+
+
+def _n1_stop_flush():
+    if _N1_STOP_LOG:
+        with open(_N1_STOP_LOG, "a") as f:
+            f.write(_n1_json.dumps({"stop_off": _N1_STOP_OFF, "events": _n1_stop_events}) + "\n")
+    _n1_stop_events.clear()
 from envs.base import Train_Env
 from utils.controller import (
     rod_vertex_attached_to_gripper,
@@ -591,6 +617,7 @@ class Train_Env_Wrapping(Train_Env):
                     # 20% stretch allowed
                     stretched_between_ctrl = control_dist_now / self.control_dist_init > 1.2
                     newly_stretched = stretched_between_ctrl & alive
+                    newly_stretched = _n1_stop_gate("stretch", newly_stretched, stretched_between_ctrl, global_step)  # N1 fork J1
                     if newly_stretched.any():
                         first_fail_step[newly_stretched] = np.minimum(first_fail_step[newly_stretched], global_step)
                         alive[newly_stretched] = False
@@ -639,6 +666,7 @@ class Train_Env_Wrapping(Train_Env):
         out['final_reward'] = final.astype(np.float32)
         out['cum_reward'] = reward_accum.astype(np.float32)
 
+        _n1_stop_flush()  # N1 fork J1
         return out
 
     def compute_observation(self):
