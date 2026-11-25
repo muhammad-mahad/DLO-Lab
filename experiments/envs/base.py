@@ -44,8 +44,13 @@ class Train_Env():
                 # unset = upstream 4af0562 (the caller's config seed). The stamp goes to the run's stdout.
                 _gs_seed = int(os.environ["DLOLAB_GS_SEED"]) if os.environ.get("DLOLAB_GS_SEED") else config.get('seed', 0)
                 print("[gs-seed] DLOLAB_GS_SEED=%s -> gs.init(seed=%d)" % (os.environ.get("DLOLAB_GS_SEED", "(unset: config seed)"), _gs_seed), flush=True)
+                # N1 (T1, T0 order 26 Nov): DLOLAB_GS_BACKEND=cpu runs the whole process on the genesis CPU backend; unset or "gpu" = upstream (gs.gpu).
+                _gs_be = os.environ.get("DLOLAB_GS_BACKEND") or "gpu"
+                assert _gs_be in ("gpu", "cpu"), "DLOLAB_GS_BACKEND must be gpu or cpu, got %r" % _gs_be
+                _gs_backend = gs.cpu if _gs_be == "cpu" else gs.gpu
+                print("[gs-backend] DLOLAB_GS_BACKEND=%s -> gs.init(backend=%s)" % (os.environ.get("DLOLAB_GS_BACKEND", "(unset)"), _gs_be), flush=True)
                 gs.init(
-                    seed=_gs_seed, precision="64", logging_level="error", backend=gs.gpu,
+                    seed=_gs_seed, precision="64", logging_level="error", backend=_gs_backend,
                     performance_mode=True
                 )
 
