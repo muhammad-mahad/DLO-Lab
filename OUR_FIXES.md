@@ -1,6 +1,6 @@
 # Our changes on top of DLO-Lab main (4af0562)
 
-Base: upstream `UMass-Embodied-AGI/DLO-Lab` main at 4af0562 ("Fix random seed issue"). This branch is that commit plus five commits and this file. Every change is OFF by default: with no environment variable set the code behaves like upstream, except item 1, which changes `wiring_post` (see the table). Run tree of record for Paper 1 Phase D and Paper 2: this branch (harness 2eb5342).
+Base: upstream `UMass-Embodied-AGI/DLO-Lab` main at 4af0562 ("Fix random seed issue"). This branch is that commit plus the commits in the table below and this file. Every change is OFF by default: with no environment variable set the code behaves like upstream, except item 1, which changes `wiring_post` (see the table). Run tree of record for Paper 1 Phase D and Paper 2: this branch (harness 2eb5342).
 
 | # | commit | files | what | switch | default |
 |---|---|---|---|---|---|
@@ -9,6 +9,9 @@ Base: upstream `UMass-Embodied-AGI/DLO-Lab` main at 4af0562 ("Fix random seed is
 | 3 | 5531fb7 | experiments/envs/env_wrapping.py | The wrapping stretch check divided by the total rope length, so the 20 % stretch test could not fire. With `DLOLAB_STRETCH_DENOM=geodesic` the denominator is the initial control-point geodesic distance (the fix 150dc93). | `DLOLAB_STRETCH_DENOM` | unset = upstream |
 | 4 | 93f9491 | genesis/engine/entities/rigid_entity/rigid_geom.py | SDF grid padding v2: the cell is kept and the resolution grows (patch sha16 4fc1f17e5f7b93d4, T7 W6 finding). | `DLOLAB_SDF_PAD_M` | unset or 0 = upstream |
 | 5 | 64436df | INSTALL.md, experiments/verify_tasks.py, experiments/analyze_unknotting_failure.py, .gitignore | Install guide, task verification, unknotting failure analysis. Standalone; nothing imports them. | none | n/a |
+| 6 | 2ddd7eb, 2d0adbd | experiments/envs/base.py | CPU backend switch for `gs.init` (T1 S4); silent when unset. | `DLOLAB_GS_BACKEND=cpu` | unset = gpu, upstream |
+| 7 | 35ea4a2 | env_lifting.py, env_unknotting.py, env_wrapping.py | J1 stop-off patch (T4, 23 Nov; prereg J1): stretch (and unknotting collision) tests still run but a firing no longer stops the env; every firing is logged. NaN still stops an env. | `DLOLAB_STOP_OFF=1`, `DLOLAB_STOP_LOG=<path>` | unset = upstream |
+| 8 | 899ebaa | genesis/engine/couplers/legacy_coupler.py, simulator.py, rigid_geom.py | Rod push-out of rope vertices after the rod projection (T7, 21 Nov; FORK_PUSHOUT_PROPOSAL_r2) and SDF grid resolution scale. | `DLOLAB_ROD_PUSHOUT`, `DLOLAB_SDF_RES_SCALE` | unset = upstream |
 
 Rules: cite the commit hash for a run, never the branch name. Upstream pull request for item 3: not yet opened (to open from this branch, item 3 only). Which run used which tree: `shared/records/DLO_LAB_CODE_REGISTRY.md`.
 
