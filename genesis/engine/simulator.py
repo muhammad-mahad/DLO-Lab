@@ -339,6 +339,8 @@ class Simulator(RBC):
         self.substep_pre_coupling(f)
         self._coupler.couple(f)
         self.substep_post_coupling(f)
+        if getattr(self._coupler, "_rod_pushout", False):   # N1 fork, DLOLAB_ROD_PUSHOUT (default OFF): proposal r2 s.1
+            self._coupler.rod_pushout_after_post(f)
 
     def sub_step_grad(self, f):
         self.substep_post_coupling_grad(f)

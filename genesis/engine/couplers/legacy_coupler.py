@@ -57,6 +57,16 @@ class LegacyCoupler(RBC):
         self._fem_sph = self.fem_solver.is_active and self.sph_solver.is_active and self.options.fem_sph
         self._rod_mpm = self.rod_solver.is_active and self.mpm_solver.is_active and self.options.rod_mpm
 
+        # N1 fork (T7, 21 Nov 2026; FORK_PUSHOUT_PROPOSAL_r2_T7_2026-11-21.md 806244f4): position-level push-out of rope vertices from the
+        # posts after the rod projection. Env-gated, default OFF: with DLOLAB_ROD_PUSHOUT unset or "0" this code path is upstream's.
+        import os as _n1_os
+        self._rod_pushout = self._rigid_rod and _n1_os.environ.get("DLOLAB_ROD_PUSHOUT", "0") not in ("", "0")
+        if self._rod_pushout:
+            if not float(_n1_os.environ.get("DLOLAB_SDF_PAD_M", "0") or 0.0) > 0.0:
+                raise RuntimeError("DLOLAB_ROD_PUSHOUT=1 refused: it requires DLOLAB_SDF_PAD_M > 0 (proposal r2 s.2)")
+            if self.sim.requires_grad:
+                raise RuntimeError("DLOLAB_ROD_PUSHOUT=1 refused: the push-out has no gradient path (proposal r1 s.1 scope)")
+
         if (self._rigid_mpm or self._rigid_sph or self._rigid_pbd or self._rigid_fem or self._rigid_rod) and any(
             geom.needs_coup for geom in self.rigid_solver.geoms
         ):
@@ -103,6 +113,15 @@ class LegacyCoupler(RBC):
             self.rod_rigid_gripper_geom_indices = qd.field(
                 dtype=gs.qd_int, needs_grad=False, shape=(self.rigid_solver.n_geoms, self.rod_solver._B)
             )
+            if self._rod_pushout:   # N1 fork: per vertex, the most negative gap pushed in the last substep (0 if none); read by the run-side logger
+                self.rod_pushout_gap = qd.field(dtype=gs.qd_float, needs_grad=False, shape=(self.rod_solver._n_vertices, self.rod_solver._B))
+                # N1 fork, the ONE scope mask (T4 review F1 of 21 Nov): a geom is in scope iff it is coupled, it is not geom 0, and its ENTITY has exactly one link and that
+                # link is fixed (the posts). Robot links (the Frankas, coupled as whole entities) are out of scope, the fixed base link included. Gripper geoms are also
+                # excluded in the kernel (registered at reset).
+                self.rod_pushout_scope_np = np.array([int(bool(g.needs_coup) and i != 0 and g.entity.n_links == 1 and bool(g.link.is_fixed))
+                                                      for i, g in enumerate(self.rigid_solver.geoms)], dtype=np.int32)
+                self.rod_pushout_scope = qd.field(dtype=gs.qd_int, needs_grad=False, shape=(self.rigid_solver.n_geoms,))
+                self.rod_pushout_scope.from_numpy(self.rod_pushout_scope_np)
 
         if self._mpm_sph:
             self.mpm_sph_stencil_size = int(np.floor(self.mpm_solver.dx / self.sph_solver.hash_grid_cell_size) + 2)
@@ -1036,6 +1055,69 @@ class LegacyCoupler(RBC):
             #     self.rod_solver.vertices_param[i_v, i_b].radius,
             # )
             # self.rod_solver.vertices[f + 1, i_v, i_b].vel = vel_rod_prime
+
+    @qd.kernel
+    def rod_pushout(
+        self,
+        f: qd.i32,
+        geoms_state: array_class.GeomsState,
+        geoms_info: array_class.GeomsInfo,
+        rigid_global_info: array_class.RigidGlobalInfo,
+        sdf_info: array_class.SDFInfo,
+        collider_static_config: qd.template(),
+    ):
+        """N1 fork (proposal r2 s.1): on frame f+1 (after the projection, the transfer and the hard constraints), every rope vertex that is neither
+        constrained nor fixed, and every geom in rod_pushout_scope (the posts; T4 F1) that is not a registered gripper geom: gap = sdf - radius;
+        if gap < 0 the vertex moves by -gap along the outward normal, and the inward normal component of its velocity is zeroed (no outward
+        velocity is added). One pass, geoms in index order."""
+        for i_v, i_b in qd.ndrange(self.rod_solver._n_vertices, self.rod_solver._B):
+            self.rod_pushout_gap[i_v, i_b] = 0.0
+            if (not self.rod_solver.vertex_constraints[i_v, i_b].constrained) and (not self.rod_solver.vertices_ng[f + 1, i_v, i_b].fixed):
+                for i_g in range(self.rigid_solver.n_geoms):
+                    if self.rod_pushout_scope[i_g] == 1 and self.rod_rigid_gripper_geom_indices[i_g, i_b] < -1:
+                        pos = self.rod_solver.vertices[f + 1, i_v, i_b].vert
+                        gap = sdf.sdf_func_world(
+                            geoms_state=geoms_state,
+                            geoms_info=geoms_info,
+                            sdf_info=sdf_info,
+                            pos_world=pos,
+                            geom_idx=i_g,
+                            batch_idx=i_b,
+                        ) - self.rod_solver.vertices_param[i_v, i_b].radius
+                        if gap < 0.0:
+                            n = sdf.sdf_func_normal_world(
+                                geoms_state=geoms_state,
+                                geoms_info=geoms_info,
+                                rigid_global_info=rigid_global_info,
+                                collider_static_config=collider_static_config,
+                                sdf_info=sdf_info,
+                                pos_world=pos,
+                                geom_idx=i_g,
+                                batch_idx=i_b,
+                            )
+                            self.rod_solver.vertices[f + 1, i_v, i_b].vert = pos - gap * n
+                            v = self.rod_solver.vertices[f + 1, i_v, i_b].vel
+                            vn = v.dot(n)
+                            if vn < 0.0:
+                                self.rod_solver.vertices[f + 1, i_v, i_b].vel = v - vn * n
+                            self.rod_pushout_gap[i_v, i_b] = qd.min(self.rod_pushout_gap[i_v, i_b], gap)
+
+    def rod_pushout_after_post(self, f):
+        """N1 fork (proposal r2 s.1, T4 defect 1 fix (a)): the push-out, then a RE-UPDATE of frame f+1's centerline edges and material states
+        from the pushed positions (update_material_states reads frame f's d3 / d1_ref / d2_ref, which the push does not touch, so re-running it
+        with the same f is consistent). Velocities are not recomputed: the push adds no velocity."""
+        if not self._rod_pushout:
+            return
+        self.rod_pushout(
+            f,
+            self.rigid_solver.geoms_state,
+            self.rigid_solver.geoms_info,
+            self.rigid_solver._rigid_global_info,
+            self.rigid_solver.collider._sdf._sdf_info,
+            self.rigid_solver.collider._collider_static_config,
+        )
+        self.rod_solver.update_centerline_edges(f)
+        self.rod_solver.update_material_states(f)
 
     def rod_rigid_link_constraints(self):
         if self.rigid_solver.is_active:
