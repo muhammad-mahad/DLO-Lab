@@ -10,4 +10,18 @@ Base: upstream `UMass-Embodied-AGI/DLO-Lab` main at 4af0562 ("Fix random seed is
 | 4 | 93f9491 | genesis/engine/entities/rigid_entity/rigid_geom.py | SDF grid padding v2: the cell is kept and the resolution grows (patch sha16 4fc1f17e5f7b93d4, T7 W6 finding). | `DLOLAB_SDF_PAD_M` | unset or 0 = upstream |
 | 5 | 64436df | INSTALL.md, experiments/verify_tasks.py, experiments/analyze_unknotting_failure.py, .gitignore | Install guide, task verification, unknotting failure analysis. Standalone; nothing imports them. | none | n/a |
 
-Rules: cite the commit hash for a run, never the branch name. Upstream pull request for item 3: branch `fix/wrapping-stretch-denominator-4af` (150dc93), not yet opened. Which run used which tree: `shared/records/DLO_LAB_CODE_REGISTRY.md`.
+Rules: cite the commit hash for a run, never the branch name. Upstream pull request for item 3: not yet opened (to open from this branch, item 3 only). Which run used which tree: `shared/records/DLO_LAB_CODE_REGISTRY.md`.
+
+## Older hashes that papers and records cite, and what to cite now
+
+The fork had many branches; on 4 Dec 2026 they were merged into this one and deleted, so these commits are no longer on the fork. Records written before that keep the old hash as the name of a historical run; any new text cites the current hash.
+
+| old hash | what it was | cite now |
+|---|---|---|
+| dd1aa6e | wiring_post K=1e5 patch on the older upstream c5026a9 (branch fix/wiring-post-stretching-stiffness) | fd5d5da (same patch on 4af0562) |
+| dc66b41, 150dc93 | wrapping stretch-denominator fix on c5026a9 / on 4af0562 (branches fix/wrapping-stretch-denominator and -4af) | 5531fb7 (env-gated port, `DLOLAB_STRETCH_DENOM=geodesic`) |
+| 1d0fd59 | local 4090 commit (4 files under experiments/, branch archive/4090-dlo_lab-1d0fd59) | 2eb5342 (the same harness patch on 4af0562) |
+| ea76db8 | install guide and analysis tools (branch contrib/install-verify-analysis) | 64436df |
+| 2eb5342, 93f9491 | unchanged | unchanged |
+
+For any run, cite the commit of the tree it ran in (Block A and Phase D: 2eb5342). Which run used which tree: `shared/records/DLO_LAB_CODE_REGISTRY.md`.
