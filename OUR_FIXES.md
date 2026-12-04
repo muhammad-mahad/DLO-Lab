@@ -1,0 +1,13 @@
+# Our changes on top of DLO-Lab main (4af0562)
+
+Base: upstream `UMass-Embodied-AGI/DLO-Lab` main at 4af0562 ("Fix random seed issue"). This branch is that commit plus five commits and this file. Every change is OFF by default: with no environment variable set the code behaves like upstream, except item 1, which changes `wiring_post` (see the table). Run tree of record for Paper 1 Phase D and Paper 2: this branch (harness 2eb5342).
+
+| # | commit | files | what | switch | default |
+|---|---|---|---|---|---|
+| 1 | fd5d5da | experiments/envs/env_wiring_post.py | `wiring_post` sets rope `K=1e5` and `use_inextensible=False`, so stretching energy is computed (upstream inherits K=0 and inextensible: `compute_stretching_energy` never runs, the stretching force is exactly zero, strain about 2e-5). K matches gathering, lifting, unknotting and wrapping. Task scores change by less than 0.5 % (paired CMA-ES, seed 123). | plant selectable by item 2 | ON (item 2 reverts it) |
+| 2 | 2eb5342 | env_wiring_post.py, base.py, trajopt/cmaes.py, trajopt/gd.py | N1 harness: plant switch `DLOLAB_WIRING_PLANT` (`paper` = upstream K=0 inextensible, `k1e5` = item 1); grasp vertex `DLOLAB_GRASP_IDX` (default 3); rope vertex dump `DLOLAB_TEST_DUMP_VERTS`; CMA-ES population and qpos save `DLOLAB_CMAES_SAVE_POP`; GD early stop `DLOLAB_GD_EARLY_STOP`; seed override `DLOLAB_GS_SEED`. | the six variables | unset = 4af0562 |
+| 3 | 5531fb7 | experiments/envs/env_wrapping.py | The wrapping stretch check divided by the total rope length, so the 20 % stretch test could not fire. With `DLOLAB_STRETCH_DENOM=geodesic` the denominator is the initial control-point geodesic distance (the fix 150dc93). | `DLOLAB_STRETCH_DENOM` | unset = upstream |
+| 4 | 93f9491 | genesis/engine/entities/rigid_entity/rigid_geom.py | SDF grid padding v2: the cell is kept and the resolution grows (patch sha16 4fc1f17e5f7b93d4, T7 W6 finding). | `DLOLAB_SDF_PAD_M` | unset or 0 = upstream |
+| 5 | 64436df | INSTALL.md, experiments/verify_tasks.py, experiments/analyze_unknotting_failure.py, .gitignore | Install guide, task verification, unknotting failure analysis. Standalone; nothing imports them. | none | n/a |
+
+Rules: cite the commit hash for a run, never the branch name. Upstream pull request for item 3: branch `fix/wrapping-stretch-denominator-4af` (150dc93), not yet opened. Which run used which tree: `shared/records/DLO_LAB_CODE_REGISTRY.md`.
