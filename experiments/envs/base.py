@@ -64,6 +64,8 @@ class Train_Env():
             )
 
             self.scene = gs.Scene(
+                **({"vis_options": gs.options.VisOptions(rendered_envs_idx=[0])}
+                   if os.environ.get("DLOLAB_CAMERA_ENV0_ONLY") == "1" else {}),
                 viewer_options=viewer_options,
                 # vis_options=gs.options.VisOptions(
                 #     lights=[

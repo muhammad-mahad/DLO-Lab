@@ -28,3 +28,7 @@ The fork had many branches; on 4 Dec 2026 they were merged into this one and del
 | 2eb5342, 93f9491 | unchanged | unchanged |
 
 For any run, cite the commit of the tree it ran in (Block A and Phase D: 2eb5342). Which run used which tree: `shared/records/DLO_LAB_CODE_REGISTRY.md`.
+
+### Wiring media camera scope (B-09, 21 December 2026)
+
+In this commit, experiments/envs/base.py accepts DLOLAB_CAMERA_ENV0_ONLY=1 to render only environment 0. Unset preserves the existing renderer options. This switch changes camera visibility only. The policy, simulation state and native frame-state capture are unchanged.
