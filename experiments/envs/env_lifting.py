@@ -29,6 +29,7 @@ def _n1_stop_flush():
             f.write(_n1_json.dumps({"stop_off": _N1_STOP_OFF, "events": _n1_stop_events}) + "\n")
     _n1_stop_events.clear()
 from envs.base import Train_Env
+from envs.lifting_benchmark import load_proposal
 from utils.controller import (
     rod_vertex_attached_to_gripper,
     rod_vertex_detached_from_gripper,
@@ -38,6 +39,7 @@ from utils.controller import (
 
 class Train_Env_Lifting(Train_Env):
     def __init__(self, config):
+        self.bt04_protocol = load_proposal()
         super().__init__(config=config)
 
         # initial distance between control points
@@ -98,13 +100,16 @@ class Train_Env_Lifting(Train_Env):
             )
         )
 
+        left, right = (((0.53, 0, 0.06), 120), ((0.67, 0, 0.06), 120))
+        if self.bt04_protocol is not None:
+            left, right = self.bt04_protocol.nuts()
         self.b1 = self.scene.add_entity(
             material=gs.materials.Rigid(
-                needs_coup=True, coup_friction=0.6, rho=120,
+                needs_coup=True, coup_friction=0.6, rho=left[1],
             ),
             morph=gs.morphs.Mesh(
                 file="dlo-lab/meshes/nut_open.glb",
-                pos= (0.53, 0, 0.06),
+                pos=left[0],
                 euler=(-90, 180, 90),
                 scale=(1, 1, 1.2),
             )
@@ -112,11 +117,11 @@ class Train_Env_Lifting(Train_Env):
 
         self.b2 = self.scene.add_entity(
             material=gs.materials.Rigid(
-                needs_coup=True, coup_friction=0.6, rho=120,
+                needs_coup=True, coup_friction=0.6, rho=right[1],
             ),
             morph=gs.morphs.Mesh(
                 file="dlo-lab/meshes/nut_open.glb",
-                pos= (0.67, 0, 0.06),
+                pos=right[0],
                 euler=(-90, 180, 90),
                 scale=(1, 1, 1.2),
             )
