@@ -29,6 +29,7 @@ def _n1_stop_flush():
             f.write(_n1_json.dumps({"stop_off": _N1_STOP_OFF, "events": _n1_stop_events}) + "\n")
     _n1_stop_events.clear()
 from envs.base import Train_Env
+from envs.unknotting_benchmark import AUTHOR_GRASP, AUTHOR_OFFSET, geometry, load_proposal
 from utils.controller import (
     rod_vertex_attached_to_gripper,
     rod_vertex_detached_from_gripper,
@@ -38,12 +39,23 @@ from utils.controller import (
 
 class Train_Env_Unknotting(Train_Env):
     def __init__(self, config):
+        self.bt07_protocol = load_proposal(config.get("seed", 0))
         super().__init__(config=config)
 
         # initial distance between control points
         self.control_dist_init = self.rope.get_geodesic_distance(self.control_idx[0], self.control_idx[1])
 
         print(f'Initial distance between control points: {self.control_dist_init[0]:.4f}')
+        if self.bt07_protocol is not None:
+            self.bt07_rest_length = self.rope.get_geodesic_distance(0, self.rope.n_vertices - 1)
+
+    def bt07_geometry_readback(self, env_idx):
+        """Optional ordered XYZ snapshot. Does not certify time or safety."""
+        if self.bt07_protocol is None:
+            raise RuntimeError("BT-07 readback is opt-in")
+        curve = self.rope.get_all_verts()[env_idx].tolist()
+        return geometry(curve, expected_vertices=self.rope.n_vertices,
+                        rest_m=float(self.bt07_rest_length[env_idx]))
 
     def construct_scene(self, camera):
         plane = self.scene.add_entity(
@@ -70,6 +82,9 @@ class Train_Env_Unknotting(Train_Env):
                 surface=gs.surfaces.Default()
             )
 
+        proposal = self.bt07_protocol
+        rod_asset = "dlo-lab/ropes/ropec.npy" if proposal is None else proposal.rope_asset()
+        rod_pos, rod_euler = (AUTHOR_OFFSET, (0., 0., 0.)) if proposal is None else proposal.placement()
         segment_radius = 0.01
         self.rope = self.scene.add_entity(
             material=gs.materials.ROD.Base(
@@ -81,9 +96,10 @@ class Train_Env_Unknotting(Train_Env):
                 use_inextensible=False,
             ),
             morph=gs.morphs.Rod(
-                file="dlo-lab/ropes/ropec.npy",
+                file=rod_asset,
                 rest_state="straight",
-                pos=(0., 0., 0.012),
+                pos=rod_pos,
+                euler=rod_euler,
             ),
             surface=gs.surfaces.Rough(
                 diffuse_texture=gs.textures.ImageTexture(
@@ -140,7 +156,7 @@ class Train_Env_Unknotting(Train_Env):
         self.scene.build(n_envs=self.n_envs, env_spacing=(10, 10), center_envs_at_origin=False)
 
         # candidate mode grasp proposal
-        self.control_idx = [2, 37]
+        self.control_idx = list(AUTHOR_GRASP if proposal is None else proposal.controls())
 
         # Construct controller
         for f in [self.franka1, self.franka2]:

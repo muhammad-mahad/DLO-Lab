@@ -64,3 +64,9 @@ The parallel sampled readout in `experiments/envs/wrapping_benchmark.py` keeps c
 ### BT-06 Gathering generality proposal
 
 `DLOLAB_GATHERING_GENERALITY=1` exposes proposals for registered layouts and seeds, explicit material variants, camera/position observation perturbations and a readback-checked cylinder velocity kick. The author scene, reward, randomization and step path are retained with the gate off. The proposed endpoint concerns the bunny, sphere and cylinder held inside a fixed floor zone. It does not score contraction of the rope. Rigid contacts and rod-to-rigid flags are owner-bound last-step diagnostics. MPM owner, full force coverage and a live goal remain unqualified.
+
+### BT-07 Unknotting variants and static knot-gone witness
+
+`DLOLAB_UNKNOTTING_VARIANTS=1` opts into registered knot, core scale, tail length, start pose and grasp settings. The author rod, rest-state convention, controls and continuous objective remain the default with the gate off. Generated rope files are deterministic geometric proposals. Their lengths and discrete rest states are cell-specific, so the type contrast is not a fixed-length ablation.
+
+The parallel BT-07 predicate requires ordered full-curve 3D integrity, disjoint projections with no detected closure obstruction, endpoint separation, and a witnessed engaged hold with qualified safety inputs. It rejects the coplanar bow tie and abstains on unresolved geometry. The numeric tension cap is unset because D16 supplies none. No live success, released retention or comparative qualification is claimed.
