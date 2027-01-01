@@ -1,4 +1,5 @@
 import genesis as gs
+import os
 import time
 import torch
 import numpy as np
@@ -14,6 +15,33 @@ from utils.controller import (
 class Train_Env_Separation(Train_Env):
     def __init__(self, config):
         super().__init__(config=config)
+
+    def _add_seq085_hazard(self):
+        """Add the frozen quartile1 plant used by the seq085 confirmation."""
+        setting = os.environ.get("DLOLAB_SEPARATION_HAZARD", "0")
+        if setting == "0":
+            return
+        if setting != "1":
+            raise ValueError("DLOLAB_SEPARATION_HAZARD must be 0 or 1")
+
+        # SEPARATION_GEOMETRY.json, SHA-256
+        # a658f259099131be74b54af335d5391f75bd5bcef924db1ca79f5e31ac2cd66f
+        x, y = 0.7604585549381686, 0.046407227483806664
+        radius, height = 0.02, 0.15880505621433258
+        self.hazard = self.scene.add_entity(
+            material=gs.materials.Rigid(needs_coup=True, coup_friction=0.7, rho=50),
+            morph=gs.morphs.Cylinder(radius=radius, height=height, pos=(x, y, height / 2), fixed=True),
+        )
+        self.h1_obstacles = [("active", self.hazard)]
+        # Retain the archived rod-contact proxy. A rigid-only plant differs
+        # from the confirmed setting even if its visible shape is the same.
+        self.hidden = self.scene.add_entity(
+            material=gs.materials.ROD.Base(segment_radius=radius, segment_mass=1.0),
+            morph=gs.morphs.ParameterizedRod(
+                type="rod", n_vertices=9, interval=0.02, axis="z",
+                pos=(x, y, -0.02), euler=(0, 0, 0), fixed=True,
+            ),
+        )
 
     def construct_traj_optim(self, max_ddist=0.1, max_grad_norm=1000, controller="TrajOptimController", debug=False, **kwargs):
         if not self.requires_grad:
@@ -155,6 +183,7 @@ class Train_Env_Separation(Train_Env):
 
         self.gripper_geom_indices = gripper_geom_indices
         self.construct_extra_cameras()
+        self._add_seq085_hazard()
         self.scene.build(n_envs=self.n_envs, env_spacing=(10, 10), center_envs_at_origin=False)
 
         # candidate mode grasp proposal

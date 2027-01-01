@@ -32,3 +32,9 @@ For any run, cite the commit of the tree it ran in (Block A and Phase D: 2eb5342
 ### Wiring media camera scope (B-09, 21 December 2026)
 
 In this commit, experiments/envs/base.py accepts DLOLAB_CAMERA_ENV0_ONLY=1 to render only environment 0. Unset preserves the existing renderer options. This switch changes camera visibility only. The policy, simulation state and native frame-state capture are unchanged.
+
+### BT-01 Separation cylinder (seq085 scene)
+
+`DLOLAB_SEPARATION_HAZARD=1` adds the archived quartile1 visible fixed cylinder and its archived rod-contact proxy before scene build. Unset or `0` keeps the author scene. The cylinder has radius 0.020 m, height 0.15880505621433258 m and centre (0.7604585549381686, 0.046407227483806664, 0.07940252810716629) m. The geometry is pinned to SHA-256 a658f259099131be74b54af335d5391f75bd5bcef924db1ca79f5e31ac2cd66f. It is the original quartile1 setting, separate from later shifted placements.
+
+The historical external H100 scorer uses first-hit only. Its goal requires at least 0.020 m improvement from reset in the sum of the two directed mean nearest-vertex distances and a shortest inter-DLO vertex gap of at least 0.030 m. A required sampled clearance at or below zero or a positive-depth attributed forbidden contact is a violation. The archived safety set includes cable and arm cylinder rows, arm-floor rows and arm-arm rows. Unknown attribution takes precedence, then violation, then goal, then native failure. The scene switch leaves the native continuous reward and existing episode/scorer code unchanged. No release, retention, finished-task or new comparative result follows from the port.
