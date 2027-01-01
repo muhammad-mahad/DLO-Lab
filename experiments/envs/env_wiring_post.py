@@ -4,6 +4,7 @@ import time
 import torch
 import numpy as np
 from envs.base import Train_Env
+from envs.wiring_benchmark import POST1_XY, POST2_XY, load_proposal
 from utils.controller import (
     rod_vertex_attached_to_gripper,
     rod_vertex_detached_from_gripper,
@@ -38,6 +39,9 @@ class Train_Env_Wiring_post(Train_Env):
         print(f'Loaded target pos from "wiring_post_finalpos.npy", shape = {self.target_pos.shape}')
 
     def construct_scene(self, camera):
+        self.bt02_protocol = load_proposal()
+        post1, post2 = (self.bt02_protocol.post_centres()
+                        if self.bt02_protocol is not None else (POST1_XY, POST2_XY))
         plane = self.scene.add_entity(
             material=gs.materials.Rigid(
                 needs_coup=True, coup_friction=0.1,
@@ -104,7 +108,7 @@ class Train_Env_Wiring_post(Train_Env):
             morph=gs.morphs.Cylinder(
                 radius=0.02,
                 height=0.04,
-                pos=(0.28, 0.14, 0.02),
+                pos=(*post1, 0.02),
                 fixed=True,
             ),
             surface=gs.surfaces.Default(
@@ -119,7 +123,7 @@ class Train_Env_Wiring_post(Train_Env):
             morph=gs.morphs.Cylinder(
                 radius=0.02,
                 height=0.04,
-                pos=(0.1, 0.275, 0.02),
+                pos=(*post2, 0.02),
                 fixed=True,
             ),
             surface=gs.surfaces.Default(
@@ -138,7 +142,7 @@ class Train_Env_Wiring_post(Train_Env):
                 n_vertices=3,
                 interval=0.02,
                 axis="z",
-                pos=(0.28, 0.14, -0.02),
+                pos=(*post1, -0.02),
                 euler=(0, 0, 0),
                 fixed=True,
             ),
@@ -158,7 +162,7 @@ class Train_Env_Wiring_post(Train_Env):
                 n_vertices=3,
                 interval=0.02,
                 axis="z",
-                pos=(0.1, 0.275, -0.02),
+                pos=(*post2, -0.02),
                 euler=(0, 0, 0),
                 fixed=True,
             ),
