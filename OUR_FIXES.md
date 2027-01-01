@@ -60,3 +60,7 @@ DLOLAB_LIFTING_ASYMMETRIC=1 changes only the two author nut origins and one nut'
 `DLOLAB_WRAPPING_ESCAPE_GUARD=1` opts into D14 post heights; the default post order is tall/short/medium at 60/25/40 mm. The named stronger alternative is 70/20/40 mm. The cylinders retain their author XY centres, radii, material and floor bases. The original equal-height scene, author reward and grasp sequence remain with the gate off.
 
 The parallel sampled readout in `experiments/envs/wrapping_benchmark.py` keeps cyclic winding, the retained near-axial arc proxy, short-post above-cap violation, footprint overflight, and independent contact and clearance separate. It is not wired into rollouts and does not establish escape causality or retained wrapping. Author checkpoints and actions remain manifest-only.
+
+### BT-06 Gathering generality proposal
+
+`DLOLAB_GATHERING_GENERALITY=1` exposes proposals for registered layouts and seeds, explicit material variants, camera/position observation perturbations and a readback-checked cylinder velocity kick. The author scene, reward, randomization and step path are retained with the gate off. The proposed endpoint concerns the bunny, sphere and cylinder held inside a fixed floor zone. It does not score contraction of the rope. Rigid contacts and rod-to-rigid flags are owner-bound last-step diagnostics. MPM owner, full force coverage and a live goal remain unqualified.

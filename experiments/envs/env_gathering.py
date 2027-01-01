@@ -2,12 +2,23 @@ import genesis as gs
 import time
 import torch
 import numpy as np
+from collections import deque
 from envs.base import Train_Env
+from envs.gathering_benchmark import (
+    AUTHOR_POSITIONS, DENSITIES, PUSH_NS, SURFACES, load_proposal, rigid_contact_rows, seeing_readback,
+)
 from utils.controller import RobotControllerPink
 
 
 class Train_Env_Gathering(Train_Env):
     def __init__(self, config):
+        self.bt06_protocol = load_proposal(config.get("seed", 0))
+        if self.bt06_protocol is not None and (config.n_envs != 1 or config.requires_grad):
+            raise ValueError("BT-06 proposals require one non-differentiable environment per registered start")
+        self.bt06_tick = 0
+        self.bt06_push_receipt = None
+        self.bt06_last_seeing = None
+        self._bt06_history = deque(maxlen=51)
         if not gs._initialized:
             # gs.init() reseeds random/numpy/torch/cuda, so it must use the caller's seed
             gs.init(
@@ -66,9 +77,13 @@ class Train_Env_Gathering(Train_Env):
         print(f'Initial total length: {self.control_dist_init[0]:.4f}')
 
     def construct_scene(self, camera):
+        proposal = self.bt06_protocol
+        positions = AUTHOR_POSITIONS if proposal is None else proposal.positions()
+        floor_friction, bunny_friction, cylinder_friction = SURFACES["author" if proposal is None else proposal.surface]
+        densities = DENSITIES["author" if proposal is None else proposal.weight]
         plane = self.scene.add_entity(
             material=gs.materials.Rigid(
-                needs_coup=True, coup_friction=0.1,
+                needs_coup=True, coup_friction=floor_friction,
             ),
             morph=gs.morphs.URDF(
                 file="urdf/plane/plane.urdf",
@@ -122,10 +137,11 @@ class Train_Env_Gathering(Train_Env):
                 E=1e5,
                 nu=0.3,
                 von_mises_yield_stress=1e3,
+                **({} if densities[0] is None else {"rho": densities[0]}),
             ),
             morph=gs.morphs.Sphere(
                 radius=0.05,
-                pos=(0.25, 0.02, 0.07),
+                pos=positions[0],
                 euler=(0, 0, 0),
             ),
             surface=gs.surfaces.Default(
@@ -135,12 +151,13 @@ class Train_Env_Gathering(Train_Env):
 
         self.bunny = self.scene.add_entity(
             material=gs.materials.Rigid(
-                needs_coup=True, coup_friction=0.3,
+                needs_coup=True, friction=bunny_friction[0], coup_friction=bunny_friction[1],
+                rho=densities[1],
             ),
             morph=gs.morphs.Mesh(
                 file="meshes/bunny.obj",
                 scale=0.1,
-                pos=(0.5, -0.05, 0.07),
+                pos=positions[1],
             ),
             surface=gs.surfaces.Default(
                 color=(0., 0.42, 0.47)
@@ -149,12 +166,13 @@ class Train_Env_Gathering(Train_Env):
 
         self.cylinder = self.scene.add_entity(
             material=gs.materials.Rigid(
-                needs_coup=True, coup_friction=0.3,
+                needs_coup=True, friction=cylinder_friction[0], coup_friction=cylinder_friction[1],
+                rho=densities[2],
             ),
             morph=gs.morphs.Cylinder(
                 radius=0.05,
                 height=0.05,
-                pos=(0.08, -0.08, 0.025),
+                pos=positions[2],
                 euler=(0, 0, 0),
             ),
             surface=gs.surfaces.Default(
@@ -208,6 +226,14 @@ class Train_Env_Gathering(Train_Env):
         print('gripper geom rigstered', self.scene.rod_solver._geom_indices)
         self.construct_extra_cameras()
         self.scene.build(n_envs=self.n_envs, env_spacing=(10, 10), center_envs_at_origin=False)
+        if proposal is not None:
+            entities = dict(floor=plane, arm1=self.franka1, arm2=self.franka2,
+                            bunny=self.bunny, cylinder=self.cylinder)
+            self.bt06_rigid_owner_by_geom = {
+                i: owner for owner, entity in entities.items()
+                for i in range(entity.geom_start, entity.geom_end)
+            }
+            self.bt06_fixed_arm_links = {self.franka1.base_link_idx, self.franka2.base_link_idx}
 
         # candidate mode grasp proposal
         self.control_idx = [1, 43]
@@ -241,8 +267,9 @@ class Train_Env_Gathering(Train_Env):
 
     def construct_cameras(self):
         cameras = list()
+        shifted = self.bt06_protocol is not None and self.bt06_protocol.seeing == "shift_camera"
         cameras.append(self.scene.add_camera(
-            res=(1200, 900), pos=(0.4, 2., 0.7), up=(0, 0, 1),
+            res=(1200, 900), pos=(0.65 if shifted else 0.4, 2., 0.7), up=(0, 0, 1),
             lookat=(0.25, 0., 0), fov=30, GUI=False
         ))
         if not self.raytracer:
@@ -378,13 +405,14 @@ class Train_Env_Gathering(Train_Env):
 
     def reset(self, envs_idx=None):
         self.scene.reset(envs_idx=envs_idx)
-        self._randomize_positions([self.rope], envs_idx=envs_idx)
-        self._randomize_masses([self.rope], envs_idx=envs_idx)
-        self._randomize_radii([self.rope], envs_idx=envs_idx)
-        self._randomize_bending_stiffness([self.rope], envs_idx=envs_idx)
-        self._randomize_stretching_stiffness([self.rope], envs_idx=envs_idx)
-        self._randomize_twisting_stiffness([self.rope], envs_idx=envs_idx)
-        self._randomize_object_positions(envs_idx=envs_idx)
+        if self.bt06_protocol is None:
+            self._randomize_positions([self.rope], envs_idx=envs_idx)
+            self._randomize_masses([self.rope], envs_idx=envs_idx)
+            self._randomize_radii([self.rope], envs_idx=envs_idx)
+            self._randomize_bending_stiffness([self.rope], envs_idx=envs_idx)
+            self._randomize_stretching_stiffness([self.rope], envs_idx=envs_idx)
+            self._randomize_twisting_stiffness([self.rope], envs_idx=envs_idx)
+            self._randomize_object_positions(envs_idx=envs_idx)
 
         envs_idx_ = range(max(self.n_envs, 1)) if envs_idx is None else [int(i) for i in envs_idx]
 
@@ -415,6 +443,65 @@ class Train_Env_Gathering(Train_Env):
                 for cid, cam in enumerate(self.cameras):
                     img = cam.render()[0]
                     self.frames[cid].append(img)
+        if self.bt06_protocol is not None:
+            self.bt06_tick = 0
+            self.bt06_push_receipt = None
+            self.bt06_last_seeing = None
+            self._bt06_history.clear()
+            if self.bt06_protocol.seeing == "delay":
+                self._bt06_history.append(self._bt06_object_features(self.sphere.get_particles_vel())[0].tolist())
+
+    def _bt06_object_features(self, sphere_vel):
+        return torch.cat([
+            self.sphere.get_particles_pos().mean(dim=1), sphere_vel.mean(dim=1),
+            self.bunny.get_pos(), self.bunny.get_vel(), self.cylinder.get_pos(), self.cylinder.get_vel(),
+        ], dim=1).to(torch.float32)
+
+    def bt06_sample_contact_owners(self):
+        """Call after a native step. Sampled owners, with explicit coverage gaps."""
+        if self.bt06_protocol is None:
+            raise RuntimeError("BT-06 owner binding is opt-in")
+        raw = self.scene.rigid_solver.collider.get_contacts(as_tensor=True, to_torch=True)
+        keys = ("geom_a", "geom_b", "link_a", "link_b", "penetration", "force")
+        rows = rigid_contact_rows({k: raw[k][0].tolist() for k in keys if k in raw},
+                                  self.bt06_rigid_owner_by_geom, self.bt06_fixed_arm_links)
+        vertex_state = self.rope._solver.vertices_collision
+        collided = vertex_state.collided.to_numpy()[:, 0]
+        geom_idx = vertex_state.geom_idx.to_numpy()[:, 0]
+        rod = [dict(vertex=i, geom=int(j), owner=self.bt06_rigid_owner_by_geom.get(int(j)))
+               for i, (has_contact, j) in enumerate(zip(collided, geom_idx)) if has_contact]
+        return dict(tick=self.bt06_tick, source="last_step",
+                    rigid_rows=rows, qualified_sources=(), rod_rigid_flags=rod,
+                    rod_force=None, mpm_coupling=None)
+
+    def _bt06_step(self):
+        proposal = self.bt06_protocol
+        if proposal is not None and PUSH_NS[proposal.push] and self.bt06_tick == 499:
+            entity = self.cylinder
+            if entity.n_links != 1 or entity.n_dofs != 6 or entity.morph.fixed:
+                raise RuntimeError("BT-06 disturbance requires the author free cylinder")
+            mass = float(entity.get_mass())
+            target_delta_y = PUSH_NS[proposal.push] / mass
+            before = entity.get_vel().clone()
+            dofs = entity.get_dofs_velocity().clone()
+            dofs[..., 1] += target_delta_y
+            entity.set_dofs_velocity(dofs)
+            after = entity.get_vel().clone()
+            expected = before.clone()
+            expected[..., 1] += target_delta_y
+            matched = torch.allclose(after, expected, rtol=0, atol=1e-6)
+            self.bt06_push_receipt = dict(
+                tick=500, owner="cylinder", method="free_body_velocity_kick",
+                requested_momentum_delta_ns=PUSH_NS[proposal.push], built_mass_kg=mass,
+                world_before_m_s=before.tolist(), world_after_m_s=after.tolist(), matched=matched,
+            )
+            if not matched:
+                raise RuntimeError("BT-06 cylinder push readback did not match the world-Y kick")
+        self.scene.step()
+        if proposal is not None:
+            self.bt06_tick += 1
+            if proposal.seeing == "delay":
+                self._bt06_history.append(self._bt06_object_features(self.sphere.get_particles_vel())[0].tolist())
 
     def eval_traj(self, trajs, **kwargs):
         """
@@ -530,7 +617,7 @@ class Train_Env_Gathering(Train_Env):
 
                 forward_start_time = time.time()
                 for k in range(n_intervals_per_substep):
-                    self.scene.step()
+                    self._bt06_step()
 
                     if (k + j * n_intervals_per_substep) % 10 == 0:
                         for cid, cam in enumerate(self.cameras):
@@ -650,12 +737,19 @@ class Train_Env_Gathering(Train_Env):
         pos2 = self.bunny.get_pos().to(torch.float32)               # shape: (n_envs, 3)
         pos3 = self.cylinder.get_pos().to(torch.float32)            # shape: (n_envs, 3)
 
-        vel1 = self.sphere.get_velocities_tc()                      # shape: (n_envs, n_particles, 3)
+        vel1 = (self.sphere.get_velocities_tc() if self.bt06_protocol is None
+                else self.sphere.get_particles_vel())             # shape: (n_envs, n_particles, 3)
         vel1 = torch.mean(vel1, dim=1).to(torch.float32)            # shape: (n_envs, 3)
         vel2 = self.bunny.get_vel().to(torch.float32)               # shape: (n_envs, 3)
         vel3 = self.cylinder.get_vel().to(torch.float32)            # shape: (n_envs, 3)
 
         obs_add = torch.cat([pos1, vel1, pos2, vel2, pos3, vel3], dim=1)
+        if self.bt06_protocol is not None:
+            delayed = self._bt06_history[0] if len(self._bt06_history) == 51 else None
+            features, self.bt06_last_seeing = seeing_readback(
+                self.bt06_protocol, self.bt06_tick, obs_add[0].tolist(), delayed,
+            )
+            obs_add = obs_add.new_tensor([features])
 
         ef1_pos = self.c1.ef.get_pos().to(torch.float32)
         ef1_quat = self.c1.ef.get_quat().to(torch.float32)
@@ -754,7 +848,7 @@ class Train_Env_Gathering(Train_Env):
             )
 
             for k in range(n_intervals_per_substep):
-                self.scene.step()
+                self._bt06_step()
                 if (k + j * n_intervals_per_substep) % 10 == 0:
                     for cid, cam in enumerate(self.cameras):
                         img = cam.render()[0]
@@ -897,7 +991,7 @@ class Train_Env_Gathering(Train_Env):
                 )
 
             for k in range(n_intervals_per_substep):
-                self.scene.step()
+                self._bt06_step()
                 if (k + j * n_intervals_per_substep) % 10 == 0:
                     for cid, cam in enumerate(self.cameras):
                         img = cam.render()[0]
@@ -974,7 +1068,7 @@ class Train_Env_Gathering(Train_Env):
 
             forward_start_time = time.time()
             for j in range(n_horizons):
-                self.scene.step()
+                self._bt06_step()
                 if j % 10 == 0:
                     for cid, cam in enumerate(self.cameras):
                         img = cam.render()[0]
