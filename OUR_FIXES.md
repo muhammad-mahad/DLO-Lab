@@ -54,3 +54,9 @@ The external sampled proposal in `experiments/envs/slingshot_benchmark.py` separ
 ### BT-04 Lifting proposal
 
 DLOLAB_LIFTING_ASYMMETRIC=1 changes only the two author nut origins and one nut's density. The defaults are 45/75 mm nut origin heights, 120 mm spacing and a 1.5 right/left mass ratio. The parallel desk endpoint requires bilateral measured rope support, 100 mm rise per nut, 1 s engaged hold and at most 10 mm XY sway per nut. The load cap is unset because D13 gives no value. The original task, reward and controller are preserved with the gate off. No released endpoint or filter result is claimed.
+
+### BT-05 Wrapping escape-guard proposal
+
+`DLOLAB_WRAPPING_ESCAPE_GUARD=1` opts into D14 post heights; the default post order is tall/short/medium at 60/25/40 mm. The named stronger alternative is 70/20/40 mm. The cylinders retain their author XY centres, radii, material and floor bases. The original equal-height scene, author reward and grasp sequence remain with the gate off.
+
+The parallel sampled readout in `experiments/envs/wrapping_benchmark.py` keeps cyclic winding, the retained near-axial arc proxy, short-post above-cap violation, footprint overflight, and independent contact and clearance separate. It is not wired into rollouts and does not establish escape causality or retained wrapping. Author checkpoints and actions remain manifest-only.

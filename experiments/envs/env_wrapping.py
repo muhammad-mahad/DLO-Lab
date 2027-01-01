@@ -29,6 +29,7 @@ def _n1_stop_flush():
             f.write(_n1_json.dumps({"stop_off": _N1_STOP_OFF, "events": _n1_stop_events}) + "\n")
     _n1_stop_events.clear()
 from envs.base import Train_Env
+from envs.wrapping_benchmark import DEFAULT_POSTS, load_proposal
 from utils.controller import (
     rod_vertex_attached_to_gripper,
     rod_vertex_detached_from_gripper,
@@ -38,6 +39,7 @@ from utils.controller import (
 
 class Train_Env_Wrapping(Train_Env):
     def __init__(self, config):
+        self.bt05_protocol = load_proposal()
         super().__init__(config=config)
 
         # initial total length
@@ -106,14 +108,15 @@ class Train_Env_Wrapping(Train_Env):
             )
         )
 
+        posts = DEFAULT_POSTS if self.bt05_protocol is None else self.bt05_protocol.posts()
         self.post1 = self.scene.add_entity(
             material=gs.materials.Rigid(
                 needs_coup=True, coup_friction=0.7, rho=50
             ),
             morph=gs.morphs.Cylinder(
                 radius=0.015,
-                height=0.04,
-                pos=(0.45, -0.115, 0.02),
+                height=posts[0][0],
+                pos=posts[0][1],
                 fixed=True,
             ),
             surface=gs.surfaces.Default(
@@ -127,8 +130,8 @@ class Train_Env_Wrapping(Train_Env):
             ),
             morph=gs.morphs.Cylinder(
                 radius=0.015,
-                height=0.04,
-                pos=(0.45, 0.115, 0.02),
+                height=posts[1][0],
+                pos=posts[1][1],
                 fixed=True,
             ),
             surface=gs.surfaces.Default(
@@ -142,8 +145,8 @@ class Train_Env_Wrapping(Train_Env):
             ),
             morph=gs.morphs.Cylinder(
                 radius=0.015,
-                height=0.04,
-                pos=(0.25, 0.0, 0.02),
+                height=posts[2][0],
+                pos=posts[2][1],
                 fixed=True,
             ),
             surface=gs.surfaces.Default(
