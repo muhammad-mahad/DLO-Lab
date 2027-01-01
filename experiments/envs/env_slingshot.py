@@ -4,6 +4,7 @@ import time
 import torch
 import numpy as np
 from envs.base import Train_Env
+from envs.slingshot_benchmark import load_proposal
 from utils.controller import RobotControllerPink
 
 asset_dir = os.path.join(os.path.dirname(__file__), "..", "..", "genesis", "assets", "dlo-lab")
@@ -11,6 +12,7 @@ asset_dir = os.path.join(os.path.dirname(__file__), "..", "..", "genesis", "asse
 
 class Train_Env_Slingshot(Train_Env):
     def __init__(self, config):
+        self.bt03_protocol = load_proposal()
         super().__init__(config=config)
 
         # Use the counter to track how many steps have been taken for each env
